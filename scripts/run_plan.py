@@ -25,6 +25,14 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# API keys can live in a git-ignored .env at the repo root (KEY=value lines); the shell wins if set.
+# Child run.py processes inherit them through os.environ.
+if (ROOT / ".env").exists():
+    for line in (ROOT / ".env").read_text().splitlines():
+        k, sep, v = line.strip().partition("=")
+        if sep and not k.startswith("#"):
+            os.environ.setdefault(k.strip().removeprefix("export "), v.strip().strip("'\""))
 sys.path.insert(0, str(ROOT))
 
 # ------------------------------------------------------------------ models
@@ -73,6 +81,40 @@ def build_runs() -> list[dict]:
             for seed in SEEDS:
                 add(4, MAIN_SOLVER, ev, arm, seed)
     return runs
+
+
+def build_lite_runs() -> list[dict]:
+    """~$5 subset (32 runs, configs/plan/lite.yaml). Names start with 'l' so they never
+    collide with full-plan runs; the response cache is shared, so nothing is paid twice."""
+    runs = []
+
+    def add(phase, solver, evolver, arm, seed=0, tag=None, over=None):
+        name = f"l{phase}-{solver}-" + (tag or f"{evolver}-{arm}-s{seed}")
+        runs.append({"phase": phase, "name": name, "solver": solver, "evolver": evolver,
+                     "arm": arm, "seed": seed, "over": over or {}})
+
+    lite_solvers = (MAIN_SOLVER, "llama1b", "gemma4e4b", "gptoss120b")
+    for s in lite_solvers:                              # phase 0: baselines (8); includes the
+        add(0, s, MAIN_EVOLVER, "noskill", tag="noskill")  # report's gpt-oss benchmark task
+        add(0, s, MAIN_EVOLVER, "noskill", tag="fewshot3", over={"solver": {"fewshot_k": 3}})
+    for arm in EVOLVING_ARMS:                           # phase 1: 2-round pilot, replayed by phase 2 (4)
+        add(1, MAIN_SOLVER, MAIN_EVOLVER, arm, 0, tag=f"{MAIN_EVOLVER}-{arm}-pilot", over={"rounds": 2})
+    for arm in EVOLVING_ARMS:                           # phase 2: five-arm comparison, 2 seeds (8)
+        for seed in (0, 1):
+            add(2, MAIN_SOLVER, MAIN_EVOLVER, arm, seed)
+    for arm in EVOLVING_ARMS:                           # phase 3: smallest solver, all arms (4)
+        add(3, "llama1b", MAIN_EVOLVER, arm, 0)
+    for s in ("gemma4e4b", "gptoss120b"):               # phase 3: Gemma (report Table 4 TBD) and
+        for arm in ("unguarded", "guarded"):            # gpt-oss as solver+evolver (report Sec. 8) (4)
+            add(3, s, MAIN_EVOLVER, arm, 0)
+    for ev in ("glm47flash", MAIN_SOLVER):              # phase 4: evolver test, 1 seed (4)
+        for arm in ("unguarded", "guarded"):
+            add(4, MAIN_SOLVER, ev, arm, 0)
+    return runs
+
+
+PLANS = {"full": ("configs/plan/base.yaml", build_runs, "p"),
+         "lite": ("configs/plan/lite.yaml", build_lite_runs, "l")}
 
 
 def run_config(base: dict, r: dict) -> dict:
@@ -130,6 +172,7 @@ def preflight(models: list[str]) -> bool:
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (32 runs, ~$4-5)")
     ap.add_argument("--phase", default="0,1,2,3,4", help="comma list, run in this order")
     ap.add_argument("--only", help="only runs whose name contains this text")
     ap.add_argument("--dry-run", action="store_true")
@@ -140,9 +183,10 @@ def main():
     ap.add_argument("--retries", type=int, default=2)
     a = ap.parse_args()
 
-    base = yaml.safe_load((ROOT / "configs/plan/base.yaml").read_text())
+    cfg_file, builder, prefix = PLANS[a.plan]
+    base = yaml.safe_load((ROOT / cfg_file).read_text())
     phases = [int(p) for p in a.phase.split(",")]
-    runs = [r for r in build_runs() if r["phase"] in phases and (not a.only or a.only in r["name"])]
+    runs = [r for r in builder() if r["phase"] in phases and (not a.only or a.only in r["name"])]
     runs.sort(key=lambda r: phases.index(r["phase"]))
     plan_dir = ROOT / "runs" / "_plan"
     (plan_dir / "configs").mkdir(parents=True, exist_ok=True)
@@ -224,7 +268,7 @@ def main():
                         shutil.move(str(d), dest)
                     todo.append((r, cfg))
 
-    done = sorted(p for p in (ROOT / "runs").glob("p[0-9]-*") if (p / "rounds.jsonl").exists())
+    done = sorted(p for p in (ROOT / "runs").glob(f"{prefix}[0-9]-*") if (p / "rounds.jsonl").exists())
     if done:
         subprocess.run([sys.executable, str(ROOT / "analyze.py"), *map(str, done)], cwd=ROOT)
     return 0

@@ -10,10 +10,16 @@ class SQLTimeout(Exception):
     pass
 
 
+def _connect_ro(db_path: str, **kw) -> sqlite3.Connection:
+    """Read-only connection. immutable=1 lets SQLite open files it can't lock or that were
+    left in WAL mode (card_games.sqlite fails with plain mode=ro); the benchmark DBs never change."""
+    return sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True, **kw)
+
+
 def execute(db_path: str, sql: str, timeout_s: float = 30.0, max_rows: int = 100_000):
     """Run a read-only query. Returns (rows, error_message_or_None)."""
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, check_same_thread=False)
+        conn = _connect_ro(db_path, check_same_thread=False)
     except sqlite3.Error as e:
         return None, f"cannot open db: {e}"
     deadline = time.monotonic() + timeout_s
@@ -58,23 +64,34 @@ def schema_text(db_path: str, sample_rows: int = 2, max_chars: int = 6000) -> st
 
 @lru_cache(maxsize=256)
 def _schema_text(db_path: str, sample_rows: int, max_chars: int) -> str:
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    parts = []
+    """Every table's CREATE TABLE is always included (the old version cut the text at
+    max_chars and dropped whole tables in 5 of 11 BIRD DBs). max_chars now only limits the
+    sample rows: they are added table by table while the total stays under it."""
+    conn = _connect_ro(db_path)
+    ddls, samples = [], []
     try:
         tables = conn.execute(
             "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
         for name, ddl in tables:
-            parts.append(ddl.strip() + ";")
+            ddls.append(ddl.strip() + ";")
+            sample = None
             if sample_rows:
                 try:
                     rows = conn.execute(f'SELECT * FROM "{name}" LIMIT {sample_rows}').fetchall()
                     if rows:
                         shown = [tuple(str(v)[:40] for v in r) for r in rows]
-                        parts.append(f"/* sample rows from {name}: {shown} */")
+                        sample = f"/* sample rows from {name}: {shown} */"
                 except sqlite3.Error:
                     pass
+            samples.append(sample)
     finally:
         conn.close()
-    text = "\n".join(parts)
-    return text if len(text) <= max_chars else text[:max_chars] + "\n/* schema truncated */"
+    budget = max_chars - sum(len(d) + 1 for d in ddls)
+    parts = []
+    for ddl, sample in zip(ddls, samples):
+        parts.append(ddl)
+        if sample and len(sample) + 1 <= budget:
+            parts.append(sample)
+            budget -= len(sample) + 1
+    return "\n".join(parts)

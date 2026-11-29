@@ -32,6 +32,21 @@ from .solver import Solver
 ARMS = ("noskill", "append_only", "unguarded", "gate_only", "guarded")
 
 
+def dedupe_splits(splits: dict) -> dict:
+    """splits.json lists a few questions in two splits (bird-137 in val+test, bird-138 in
+    train+test). Keep each in its most held-out split only: test > val > train, so no
+    evaluation question is ever trained on, shown as an example, or used by the gate."""
+    out = {}
+    for ds, parts in splits.items():
+        test, val = set(parts.get("test", [])), set(parts.get("val", []))
+        out[ds] = dict(parts)
+        if "val" in parts:
+            out[ds]["val"] = [t for t in parts["val"] if t not in test]
+        if "train" in parts:
+            out[ds]["train"] = [t for t in parts["train"] if t not in test and t not in val]
+    return out
+
+
 class Logger:
     def __init__(self, run_dir: Path):
         self.dir = run_dir
@@ -58,7 +73,7 @@ class Experiment:
         self.tasks = {}
         for path in cfg["data"]["task_files"]:
             self.tasks.update(load_tasks(root / path))
-        splits = json.loads((root / cfg["data"]["splits_file"]).read_text())
+        splits = dedupe_splits(json.loads((root / cfg["data"]["splits_file"]).read_text()))
         self.train_ids = self._split(splits, cfg["data"]["train"])
         self.val_ids = self._split(splits, cfg["data"]["val"])
         self.eval_sets = {name: self._split(splits, spec) for name, spec in cfg["data"]["test"].items()}

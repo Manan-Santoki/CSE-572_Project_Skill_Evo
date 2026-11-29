@@ -108,3 +108,39 @@ versus ~5,000 calls per run. It would only fit the evolver, which saves about $1
 
 **Not yet done:** nothing has been run against the real API or the real BIRD/Spider data.
 `--preflight` and Phase 1 are the first real check.
+
+## Lite plan (~$4–5)
+
+`python scripts/run_plan.py --plan lite` runs 32 runs with `configs/plan/lite.yaml`. Only the scale
+changes from `base.yaml`: 5 rounds instead of 8, a batch of 30 instead of 40, and test sets scored only
+at round 0 and the final round. The monitor is unchanged and matches the progress report (Sec. 4.2):
+probes of 30 relevant + 20 random validation questions, net ≥ 2 to call an edit positive, McNemar
+logged, leave-one-out on up to 8 questions, rollback at −3, every edit audited on BIRD test. Spider is
+the same seeded 200-question sample. Run names start with `l`; the response cache is shared.
+
+| Phase | Runs | What | Progress-report item |
+|---|---|---|---|
+| 0 | 8 | noskill and noskill + 3 examples for qwen7b, llama1b, gemma4e4b, gpt-oss-120b | re-baseline on fixed pipeline; benchmark gpt-oss-120b (Table 5) |
+| 1 | 4 | 2-round pilot of the 4 qwen7b arms (replayed free by phase 2) | cost check |
+| 2 | 8 | qwen7b × append_only, unguarded, gate_only, guarded × seeds 0, 1 | five-arm comparison (Table 1, Table 5) |
+| 3 | 8 | llama1b × 4 arms; gemma4e4b and gpt-oss-120b (as solver) × unguarded, guarded; seed 0 | Llama and Gemma rows of Table 4; gpt-oss as solver and evolver (Sec. 8) |
+| 4 | 4 | qwen7b with GLM-4.7-Flash and with itself as evolver, unguarded and guarded, seed 0 | tests Sec. 7's claim that a 7B evolver can't write useful skills |
+
+Estimated cost is about $3–4 before the schema fix below (which makes prompts longer on 5 BIRD
+databases by an unknown amount), so check the DeepInfra usage page after phases 0–1. If money is short,
+cut in this order: phase 3 gpt-oss solver runs, then gemma, then seed 1 of phase 2.
+
+Two seeds can show a direction but rarely a significant difference; the final report should say so.
+
+## Pipeline fixes (progress report Sec. 3.2)
+
+All four issues are fixed in this branch, so every lite/full run uses the fixed pipeline and the
+old Ollama baselines (Table 2) are not directly comparable; phase 0 re-measures them.
+
+- SQL extraction: `extract_sql` tries `sqlite` before `sql`, so a ```` ```sqlite ```` fence no longer
+  leaves `ite` in front of the query.
+- Read-only access: databases open with `mode=ro&immutable=1` (fixes `card_games.sqlite`).
+- Schema truncation: every table's CREATE TABLE is always in the prompt; the 6,000-character cap now
+  only limits how many tables get sample rows.
+- Duplicated questions: `dedupe_splits` keeps a question in its most held-out split only
+  (bird-138 dropped from train, bird-137 from val); `splits.json` itself is unchanged.

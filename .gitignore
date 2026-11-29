@@ -13,3 +13,6 @@ runs/
 *.log
 
 .DS_Store
+
+# secrets
+.env

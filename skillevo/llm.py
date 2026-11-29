@@ -174,7 +174,8 @@ def strip_think(text: str) -> str:
 
 
 def extract_sql(text: str) -> str:
-    blocks = re.findall(r"```(?:sql|sqlite)?\s*(.*?)```", text, flags=re.S | re.I)
+    # "sqlite" must be tried before "sql", or a ```sqlite fence leaves "ite" in front of the query
+    blocks = re.findall(r"```(?:sqlite|sql)?\s*(.*?)```", text, flags=re.S | re.I)
     sql = blocks[-1] if blocks else text
     return sql.strip().rstrip(";").strip()
 
