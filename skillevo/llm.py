@@ -95,6 +95,10 @@ class OllamaLLM:
         return text
 
 
+class ModelMismatch(RuntimeError):
+    """The provider answered with a different model than the one requested."""
+
+
 PROVIDERS = {  # prefix -> (base URL, API-key env var)
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     "deepinfra": ("https://api.deepinfra.com/v1/openai", "DEEPINFRA_API_KEY"),
@@ -152,8 +156,16 @@ class OpenRouterLLM(OllamaLLM):
                 if r.status_code == 429 or r.status_code >= 500:
                     raise requests.HTTPError(f"{r.status_code}: {r.text[:200]}")
                 r.raise_for_status()
-                text = r.json()["choices"][0]["message"].get("content") or ""
+                j = r.json()
+                served = j.get("model")
+                if served and served.split(":")[0].lower() != self.model.split(":")[0].lower():
+                    # DeepInfra silently redirects retired models (e.g. Llama-3.2-1B -> gemma-4-31B);
+                    # never let a run record results under the wrong model name
+                    raise ModelMismatch(f"asked for {self.model}, DeepInfra served {served}")
+                text = j["choices"][0]["message"].get("content") or ""
                 break
+            except ModelMismatch:
+                raise
             except (requests.RequestException, KeyError, IndexError) as e:
                 if attempt == 4:
                     raise RuntimeError(f"{self.provider} call to {self.model} failed: {e}") from e

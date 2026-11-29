@@ -37,17 +37,19 @@ sys.path.insert(0, str(ROOT))
 
 # ------------------------------------------------------------------ models
 P = "deepinfra:"
-MODELS = {  # short name -> model spec (check IDs with --preflight; catalogs change)
-    "llama1b": P + "meta-llama/Llama-3.2-1B-Instruct",
-    "gemma4e4b": P + "google/gemma-4-E4B-it",
-    "phi4mm": P + "microsoft/Phi-4-multimodal-instruct",
-    "qwen7b": P + "Qwen/Qwen2.5-7B-Instruct",
-    "qwen3coder30b": P + "Qwen/Qwen3-Coder-30B-A3B-Instruct",
-    "gptoss120b": P + "openai/gpt-oss-120b",
-    "glm47flash": P + "zai-org/GLM-4.7-Flash",
+# Nov 2026: DeepInfra silently redirects retired models (Qwen2.5-7B -> Qwen3-14B, Llama-3.2-1B ->
+# gemma-4-31B, ...). These IDs were checked to be served as named; llm.py now refuses any mismatch.
+MODELS = {  # short name -> model spec
+    "llama8b": P + "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",   # main solver
+    "gemma3_4b": P + "google/gemma-3-4b-it",                         # small solver
+    "phi4": P + "microsoft/phi-4",                                   # Phi family (14B)
+    "gptoss120b": P + "openai/gpt-oss-120b",                         # strong solver + main evolver
+    "gptoss20b": P + "openai/gpt-oss-20b",                           # weaker evolver, same family
+    "glm47flash": "openrouter:z-ai/glm-4.7-flash",                   # repo's original evolver (OpenRouter)
 }
-SOLVERS = ["llama1b", "gemma4e4b", "phi4mm", "qwen7b", "qwen3coder30b", "gptoss120b"]
-MAIN_SOLVER, MAIN_EVOLVER = "qwen7b", "gptoss120b"
+SOLVERS = ["llama8b", "gemma3_4b", "phi4", "gptoss120b"]
+MAIN_SOLVER, MAIN_EVOLVER = "llama8b", "gptoss120b"
+ALT_EVOLVERS = ("gptoss20b", "glm47flash")   # evolver test, plus the solver evolving itself
 EVOLVING_ARMS = ["append_only", "unguarded", "gate_only", "guarded"]
 SEEDS = [0, 1, 2]
 EFFICIENT_OVER = {"solver": {"fewshot_k": 3}}  # starts from the 3-example prompt; skills replace examples
@@ -79,7 +81,7 @@ def build_runs() -> list[dict]:
         for arm in EVOLVING_ARMS:
             for seed in SEEDS:
                 add(3, s, MAIN_EVOLVER, arm, seed)
-    for ev in ("glm47flash", MAIN_SOLVER):              # phase 4: evolver test
+    for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test
         for arm in ("unguarded", "guarded"):
             for seed in SEEDS:
                 add(4, MAIN_SOLVER, ev, arm, seed)
@@ -87,7 +89,7 @@ def build_runs() -> list[dict]:
 
 
 def build_lite_runs() -> list[dict]:
-    """~$5 subset (33 runs, configs/plan/lite.yaml). Names start with 'l' so they never
+    """~$5 subset (35 runs, configs/plan/lite.yaml). Names start with 'l' so they never
     collide with full-plan runs; the response cache is shared, so nothing is paid twice."""
     runs = []
 
@@ -96,7 +98,7 @@ def build_lite_runs() -> list[dict]:
         runs.append({"phase": phase, "name": name, "solver": solver, "evolver": evolver,
                      "arm": arm, "seed": seed, "over": over or {}})
 
-    lite_solvers = (MAIN_SOLVER, "llama1b", "gemma4e4b", "gptoss120b")
+    lite_solvers = SOLVERS
     for s in lite_solvers:                              # phase 0: baselines (8); includes the
         add(0, s, MAIN_EVOLVER, "noskill", tag="noskill")  # report's gpt-oss benchmark task
         add(0, s, MAIN_EVOLVER, "noskill", tag="fewshot3", over={"solver": {"fewshot_k": 3}})
@@ -107,11 +109,11 @@ def build_lite_runs() -> list[dict]:
             add(2, MAIN_SOLVER, MAIN_EVOLVER, arm, seed)
     add(2, MAIN_SOLVER, MAIN_EVOLVER, "efficient", 0, over=EFFICIENT_OVER)  # extension (report Sec. 8) (1)
     for arm in EVOLVING_ARMS:                           # phase 3: smallest solver, all arms (4)
-        add(3, "llama1b", MAIN_EVOLVER, arm, 0)
-    for s in ("gemma4e4b", "gptoss120b"):               # phase 3: Gemma (report Table 4 TBD) and
-        for arm in ("unguarded", "guarded"):            # gpt-oss as solver+evolver (report Sec. 8) (4)
+        add(3, "gemma3_4b", MAIN_EVOLVER, arm, 0)
+    for s in ("phi4", "gptoss120b"):                    # phase 3: Phi family and gpt-oss as
+        for arm in ("unguarded", "guarded"):            # solver+evolver (report Sec. 8) (4)
             add(3, s, MAIN_EVOLVER, arm, 0)
-    for ev in ("glm47flash", MAIN_SOLVER):              # phase 4: evolver test, 1 seed (4)
+    for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test, 1 seed (6)
         for arm in ("unguarded", "guarded"):
             add(4, MAIN_SOLVER, ev, arm, 0)
     return runs
@@ -176,7 +178,7 @@ def preflight(models: list[str]) -> bool:
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (33 runs, ~$4-5)")
+    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (35 runs, ~$3-4)")
     ap.add_argument("--phase", default="0,1,2,3,4", help="comma list, run in this order")
     ap.add_argument("--only", help="only runs whose name contains this text")
     ap.add_argument("--dry-run", action="store_true")

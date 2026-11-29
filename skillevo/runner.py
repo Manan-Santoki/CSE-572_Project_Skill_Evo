@@ -130,6 +130,12 @@ class Experiment:
     def solve_many(self, ids, library, phase, round_):
         with ThreadPoolExecutor(self.workers) as ex:
             trajs = list(ex.map(lambda tid: self.solver.solve(self.tasks[tid], library), ids))
+            # no-skill baseline per question: a trajectory that retrieved no skill *is* the baseline
+            # (identical prompt), so reuse it; compute the rest in parallel instead of one by one
+            for tr in trajs:
+                if not tr.skills:
+                    self.monitor._baseline.setdefault(tr.task_id, tr.correct)
+            list(ex.map(self.monitor.baseline, [tr.task_id for tr in trajs]))
         out = []
         for tr in trajs:
             d = tr.to_dict()

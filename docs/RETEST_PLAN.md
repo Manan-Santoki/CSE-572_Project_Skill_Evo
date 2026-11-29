@@ -1,5 +1,26 @@
 # SkillEvo retest plan (hosted APIs)
 
+> **Model change (29 Nov 2026).** DeepInfra silently redirects retired model IDs to other models: a
+> request for `Qwen/Qwen2.5-7B-Instruct` is answered by Qwen3-14B, `meta-llama/Llama-3.2-1B-Instruct`
+> and `google/gemma-4-E4B-it` by gemma-4-31B, `microsoft/Phi-4-multimodal-instruct` by gemma-3-12b,
+> `zai-org/GLM-4.7-Flash` by GLM-5.3-Flash, `Qwen/Qwen3-Coder-30B-A3B-Instruct` by Qwen3-30B-A3B.
+> Only `openai/gpt-oss-120b` was served as named. The first baselines (Llama "1B" at 62% BIRD) exposed
+> this; those runs are kept in `runs/_invalid_model_redirect/` and not used. Neither DeepInfra nor
+> OpenRouter hosts Qwen2.5-7B, Llama-3.2-1B, Phi-4-mini or Gemma 4 E2B any more. `llm.py` now checks the
+> `model` field of every response and stops the run on a mismatch. The plan now uses:
+>
+> | Short name | Model (provider) | Role | Replaces |
+> |---|---|---|---|
+> | llama8b | Meta-Llama-3.1-8B-Instruct-Turbo (DeepInfra) | main solver | Qwen2.5-7B / Coder-7B |
+> | gemma3_4b | gemma-3-4b-it (DeepInfra) | small solver, all arms | Llama-3.2-1B / Gemma 4 E2B |
+> | phi4 | phi-4, 14B (DeepInfra) | Phi family | Phi-4-mini |
+> | gptoss120b | gpt-oss-120b (DeepInfra) | strong solver + main evolver | (exact) |
+> | gptoss20b | gpt-oss-20b (DeepInfra) | weaker evolver, same family | new |
+> | glm47flash | glm-4.7-flash (OpenRouter) | repo's original evolver | (exact) |
+>
+> The tables below describing the original model list are kept for the record; `scripts/run_plan.py`
+> is the source of truth.
+
 A full, fair rerun of SkillEvo across every model: all five arms, three seeds, one fixed
 evolver, everything on DeepInfra. Run with `scripts/run_plan.py`; settings in
 `configs/plan/base.yaml`.
@@ -111,7 +132,7 @@ versus ~5,000 calls per run. It would only fit the evolver, which saves about $1
 
 ## Lite plan (~$4–5)
 
-`python scripts/run_plan.py --plan lite` runs 32 runs with `configs/plan/lite.yaml`. Only the scale
+`python scripts/run_plan.py --plan lite` runs 35 runs with `configs/plan/lite.yaml`. Only the scale
 changes from `base.yaml`: 5 rounds instead of 8, a batch of 30 instead of 40, and test sets scored only
 at round 0 and the final round. The monitor is unchanged and matches the progress report (Sec. 4.2):
 probes of 30 relevant + 20 random validation questions, net ≥ 2 to call an edit positive, McNemar
@@ -120,11 +141,11 @@ the same seeded 200-question sample. Run names start with `l`; the response cach
 
 | Phase | Runs | What | Progress-report item |
 |---|---|---|---|
-| 0 | 8 | noskill and noskill + 3 examples for qwen7b, llama1b, gemma4e4b, gpt-oss-120b | re-baseline on fixed pipeline; benchmark gpt-oss-120b (Table 5) |
-| 1 | 4 | 2-round pilot of the 4 qwen7b arms (replayed free by phase 2) | cost check |
-| 2 | 8 | qwen7b × append_only, unguarded, gate_only, guarded × seeds 0, 1 | five-arm comparison (Table 1, Table 5) |
-| 3 | 8 | llama1b × 4 arms; gemma4e4b and gpt-oss-120b (as solver) × unguarded, guarded; seed 0 | Llama and Gemma rows of Table 4; gpt-oss as solver and evolver (Sec. 8) |
-| 4 | 4 | qwen7b with GLM-4.7-Flash and with itself as evolver, unguarded and guarded, seed 0 | tests Sec. 7's claim that a 7B evolver can't write useful skills |
+| 0 | 8 | noskill and noskill + 3 examples for llama8b, gemma3_4b, phi4, gpt-oss-120b | re-baseline on fixed pipeline; benchmark gpt-oss-120b (Table 5) |
+| 1 | 4 | 2-round pilot of the 4 llama8b arms (replayed free by phase 2) | cost check |
+| 2 | 9 | llama8b × append_only, unguarded, gate_only, guarded × seeds 0, 1; efficient arm seed 0 | five-arm comparison (Table 1, 5); cost-saving extension (Sec. 8) |
+| 3 | 8 | gemma3_4b × 4 arms; phi4 and gpt-oss-120b (as solver) × unguarded, guarded; seed 0 | small-model and Phi rows of Table 4; gpt-oss as solver and evolver (Sec. 8) |
+| 4 | 6 | llama8b with gpt-oss-20b, GLM-4.7-Flash, and itself as evolver, unguarded and guarded, seed 0 | tests Sec. 7's claim that a small evolver can't write useful skills |
 
 Estimated cost is about $3–4 before the schema fix below (which makes prompts longer on 5 BIRD
 databases by an unknown amount), so check the DeepInfra usage page after phases 0–1. If money is short,
