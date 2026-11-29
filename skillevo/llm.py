@@ -85,6 +85,72 @@ class OllamaLLM:
         return text
 
 
+class OpenRouterLLM(OllamaLLM):
+    """OpenAI-compatible chat client for OpenRouter (or any /v1/chat/completions API).
+
+    Same interface and cache as OllamaLLM. Needs OPENROUTER_API_KEY in the env.
+    Reasoning models (e.g. openai/gpt-oss-120b) get `reasoning_effort`; their
+    hidden reasoning is excluded from the reply so extract_sql/json still work.
+    """
+
+    def __init__(self, model: str, host: str = "https://openrouter.ai/api/v1",
+                 cache: LLMCache | None = None, num_ctx: int = 8192,
+                 max_tokens: int = 1024, timeout: int = 600,
+                 reasoning_effort: str | None = "low", api_key: str | None = None):
+        super().__init__(model, host, cache, num_ctx, max_tokens, timeout)
+        import os
+        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("Set OPENROUTER_API_KEY to use an openrouter: model")
+        self.reasoning_effort = reasoning_effort
+
+    def _key(self, messages: list[dict]) -> str:
+        blob = json.dumps({"m": "openrouter:" + self.model, "msgs": messages,
+                           "n": self.max_tokens, "r": self.reasoning_effort}, sort_keys=True)
+        return hashlib.sha256(blob.encode()).hexdigest()
+
+    def chat(self, messages: list[dict]) -> str:
+        key = self._key(messages)
+        if self.cache is not None:
+            hit = self.cache.get(key)
+            if hit is not None:
+                self.cache_hits += 1
+                return hit
+        payload = {"model": self.model, "messages": messages, "temperature": 0,
+                   "seed": 0, "max_tokens": self.max_tokens}
+        if self.reasoning_effort:
+            payload["reasoning"] = {"effort": self.reasoning_effort, "exclude": True}
+        headers = {"Authorization": f"Bearer {self.api_key}",
+                   "X-Title": "SkillEvo CSE572"}
+        for attempt in range(5):
+            try:
+                r = requests.post(f"{self.host}/chat/completions", json=payload,
+                                  headers=headers, timeout=self.timeout)
+                if r.status_code == 429 or r.status_code >= 500:
+                    raise requests.HTTPError(f"{r.status_code}: {r.text[:200]}")
+                r.raise_for_status()
+                text = r.json()["choices"][0]["message"].get("content") or ""
+                break
+            except (requests.RequestException, KeyError, IndexError) as e:
+                if attempt == 4:
+                    raise RuntimeError(f"OpenRouter call to {self.model} failed: {e}") from e
+                time.sleep(2 ** (attempt + 1))
+        text = strip_think(text)
+        self.calls += 1
+        if self.cache is not None and text:
+            self.cache.put(key, text)
+        return text
+
+
+def make_llm(spec: str, host: str, cache: LLMCache | None, **kw) -> OllamaLLM:
+    """'openrouter:openai/gpt-oss-120b' -> OpenRouterLLM; anything else -> OllamaLLM."""
+    if spec.startswith("openrouter:"):
+        kw.pop("num_ctx", None)
+        return OpenRouterLLM(spec.split(":", 1)[1], cache=cache, **kw)
+    kw.pop("reasoning_effort", None)
+    return OllamaLLM(spec, host, cache, **kw)
+
+
 def strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
