@@ -85,10 +85,16 @@ class OllamaLLM:
         return text
 
 
-class OpenRouterLLM(OllamaLLM):
-    """OpenAI-compatible chat client for OpenRouter (or any /v1/chat/completions API).
+PROVIDERS = {  # prefix -> (base URL, API-key env var)
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "deepinfra": ("https://api.deepinfra.com/v1/openai", "DEEPINFRA_API_KEY"),
+}
 
-    Same interface and cache as OllamaLLM. Needs OPENROUTER_API_KEY in the env.
+
+class OpenRouterLLM(OllamaLLM):
+    """OpenAI-compatible chat client (OpenRouter, DeepInfra, any /chat/completions API).
+
+    Same interface and cache as OllamaLLM. Needs the provider's API key in the env.
     Reasoning models (e.g. openai/gpt-oss-120b) get `reasoning_effort`; their
     hidden reasoning is excluded from the reply so extract_sql/json still work.
     """
@@ -96,16 +102,20 @@ class OpenRouterLLM(OllamaLLM):
     def __init__(self, model: str, host: str = "https://openrouter.ai/api/v1",
                  cache: LLMCache | None = None, num_ctx: int = 8192,
                  max_tokens: int = 1024, timeout: int = 600,
-                 reasoning_effort: str | None = "low", api_key: str | None = None):
+                 reasoning_effort: str | None = "low", api_key: str | None = None,
+                 provider: str = "openrouter"):
         super().__init__(model, host, cache, num_ctx, max_tokens, timeout)
         import os
-        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+        env = PROVIDERS[provider][1]
+        self.provider = provider
+        self.api_key = api_key or os.environ.get(env)
         if not self.api_key:
-            raise RuntimeError("Set OPENROUTER_API_KEY to use an openrouter: model")
-        self.reasoning_effort = reasoning_effort
+            raise RuntimeError(f"Set {env} to use a {provider}: model")
+        # only reasoning models accept the effort setting
+        self.reasoning_effort = reasoning_effort if "gpt-oss" in model else None
 
     def _key(self, messages: list[dict]) -> str:
-        blob = json.dumps({"m": "openrouter:" + self.model, "msgs": messages,
+        blob = json.dumps({"m": self.provider + ":" + self.model, "msgs": messages,
                            "n": self.max_tokens, "r": self.reasoning_effort}, sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -119,7 +129,10 @@ class OpenRouterLLM(OllamaLLM):
         payload = {"model": self.model, "messages": messages, "temperature": 0,
                    "seed": 0, "max_tokens": self.max_tokens}
         if self.reasoning_effort:
-            payload["reasoning"] = {"effort": self.reasoning_effort, "exclude": True}
+            if self.provider == "openrouter":
+                payload["reasoning"] = {"effort": self.reasoning_effort, "exclude": True}
+            else:
+                payload["reasoning_effort"] = self.reasoning_effort
         headers = {"Authorization": f"Bearer {self.api_key}",
                    "X-Title": "SkillEvo CSE572"}
         for attempt in range(5):
@@ -133,7 +146,7 @@ class OpenRouterLLM(OllamaLLM):
                 break
             except (requests.RequestException, KeyError, IndexError) as e:
                 if attempt == 4:
-                    raise RuntimeError(f"OpenRouter call to {self.model} failed: {e}") from e
+                    raise RuntimeError(f"{self.provider} call to {self.model} failed: {e}") from e
                 time.sleep(2 ** (attempt + 1))
         text = strip_think(text)
         self.calls += 1
@@ -143,10 +156,12 @@ class OpenRouterLLM(OllamaLLM):
 
 
 def make_llm(spec: str, host: str, cache: LLMCache | None, **kw) -> OllamaLLM:
-    """'openrouter:openai/gpt-oss-120b' -> OpenRouterLLM; anything else -> OllamaLLM."""
-    if spec.startswith("openrouter:"):
+    """'openrouter:openai/gpt-oss-120b' or 'deepinfra:Qwen/Qwen2.5-7B-Instruct' -> API client;
+    anything else -> local Ollama."""
+    prefix, _, rest = spec.partition(":")
+    if prefix in PROVIDERS and rest:
         kw.pop("num_ctx", None)
-        return OpenRouterLLM(spec.split(":", 1)[1], cache=cache, **kw)
+        return OpenRouterLLM(rest, PROVIDERS[prefix][0], cache=cache, provider=prefix, **kw)
     kw.pop("reasoning_effort", None)
     return OllamaLLM(spec, host, cache, **kw)
 
