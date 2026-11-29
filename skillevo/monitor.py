@@ -101,6 +101,16 @@ class Monitor:
         self.rollback_min_net = cfg.get("rollback_min_net", 3)
         self.rng = random.Random(seed)
         self._baseline: dict[str, bool] = {}
+        self.workers = cfg.get("workers", 1)   # parallel solver calls (API backends)
+
+    def _pmap(self, fn, items):
+        """Order-preserving map; parallel when workers > 1 (results identical to serial)."""
+        items = list(items)
+        if self.workers <= 1 or len(items) <= 1:
+            return [fn(x) for x in items]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(self.workers, len(items))) as ex:
+            return list(ex.map(fn, items))
 
     # ---- no-skill baseline (cached) -------------------------------------
     def baseline(self, task_id: str) -> bool:
@@ -124,8 +134,9 @@ class Monitor:
     def evaluate_edit(self, old_lib, new_lib, touched_old, new_skill_id):
         rel, rnd = self.probe_set(old_lib, new_lib, touched_old, new_skill_id)
         probe = rel + rnd
-        old = [self.solver.solve(self.tasks[t], old_lib).correct for t in probe]
-        new = [self.solver.solve(self.tasks[t], new_lib).correct for t in probe]
+        both = self._pmap(lambda job: self.solver.solve(self.tasks[job[0]], job[1]).correct,
+                          [(t, old_lib) for t in probe] + [(t, new_lib) for t in probe])
+        old, new = both[:len(probe)], both[len(probe):]
         verdict = classify(mcnemar(old, new), len(rel), self.min_net, self.alpha)
         return verdict, probe
 
@@ -142,6 +153,9 @@ class Monitor:
                 sid = key.split("@")[0]
                 if sid in by_skill:
                     by_skill[sid].append((tr["task_id"], tr["correct"]))
+        missing = sorted({t for uses in by_skill.values() for t, _ in uses} - set(self._baseline))
+        for tid, ok in zip(missing, self._pmap(lambda t: self.solver.solve(self.tasks[t], skills=[]).correct, missing)):
+            self._baseline[tid] = ok
         out = {}
         for sid, uses in by_skill.items():
             s = library.get(sid)
@@ -153,11 +167,12 @@ class Monitor:
                    "lift": lift, "ci_lo": lo, "ci_hi": hi, "loo": None, "loo_n": 0}
             if loo and uses and self.loo_max:
                 sample = self.rng.sample(uses, min(len(uses), self.loo_max))
-                marg = []
-                for tid, c in sample:
+                def _loo(item, sid=sid):
+                    tid, c = item
                     t = self.tasks[tid]
                     ctx = [x for x in self.solver.select_skills(t, library) if x.id != sid]
-                    marg.append(float(c) - float(self.solver.solve(t, skills=ctx).correct))
+                    return float(c) - float(self.solver.solve(t, skills=ctx).correct)
+                marg = self._pmap(_loo, sample)
                 rec["loo"], rec["loo_n"] = float(np.mean(marg)), len(marg)
             rec["health"] = self.health(rec)
             out[sid] = rec

@@ -3,7 +3,7 @@
 seed: 0
 rounds: 3
 batch_size: 15
-workers: 8             # API calls, no local GPU limit (lower if you hit 429s)
+workers: 32            # parallel API calls per run; DeepInfra allows 200 concurrent per model
 eval_every: 1          # evaluate test sets every N rounds (val is evaluated every round)
 runs_dir: runs
 

@@ -74,14 +74,14 @@ class Experiment:
         allowed = ("create",) if arm == "append_only" else ("create", "update", "merge", "discard")
         self.evolver = Evolver(self.evolver_llm, ec.get("max_ops", 4), ec.get("n_fail", 10), ec.get("n_success", 3),
                                ec.get("show_gold", True), show_stats=(arm == "guarded"), allowed_ops=allowed, seed=self.seed)
-        self.monitor = Monitor(self.solver, self.tasks, self.val_ids, cfg["monitor"], seed=self.seed)
+        self.monitor = Monitor(self.solver, self.tasks, self.val_ids, {**cfg["monitor"], "workers": cfg.get("workers", 2)}, seed=self.seed)
         # Audit monitor: re-tests each edit on held-out test tasks the gate never sees, so we can
         # measure whether validation verdicts generalise (verdict agreement / precision).
         if arm == "gate_only":  # aggregate gate: probe = the entire validation set
             self.gate = Monitor(self.solver, self.tasks, self.val_ids,
-                                {**cfg["monitor"], "probe_relevant": 10**6, "probe_random": 10**6}, seed=self.seed)
+                                {**cfg["monitor"], "probe_relevant": 10**6, "probe_random": 10**6, "workers": cfg.get("workers", 2)}, seed=self.seed)
         audit = cfg["monitor"].get("audit_split")
-        self.auditor = Monitor(self.solver, self.tasks, self.eval_sets[audit], cfg["monitor"], seed=self.seed + 1) if audit else None
+        self.auditor = Monitor(self.solver, self.tasks, self.eval_sets[audit], {**cfg["monitor"], "workers": cfg.get("workers", 2)}, seed=self.seed + 1) if audit else None
         self.workers = cfg.get("workers", 2)
         self.library = SkillLibrary()
 
