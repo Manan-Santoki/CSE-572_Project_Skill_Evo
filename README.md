@@ -85,4 +85,4 @@ python scripts/run_plan.py --phase 2,3,4     # everything else (stop/restart any
 100 runs: 6 solvers x {noskill, noskill + 3 examples, append_only, unguarded, gate_only, guarded} x 3 seeds,
 gpt-oss-120b as the fixed evolver, plus GLM-4.7-Flash and self-evolution on Qwen2.5-7B. Settings in
 `configs/plan/base.yaml`, models and run list in `scripts/run_plan.py`. Any model can be given as
-`deepinfra:<id>` or `openrouter:<id>`.
+`deepinfra:<id>` or `openrouter:<id>`. Full plan, time and cost estimates (~$35–40): `docs/RETEST_PLAN.md`.
