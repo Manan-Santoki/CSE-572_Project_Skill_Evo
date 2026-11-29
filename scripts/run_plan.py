@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles/logs default to cp1252
 import time
 from pathlib import Path
 
@@ -242,7 +243,8 @@ def main():
                 log = open(plan_dir / "logs" / f"{r['name']}.log", "a")
                 cmd = [sys.executable, str(ROOT / "run.py"), "--arm", r["arm"], "--config", str(cfg_path),
                        "--seed", str(r["seed"]), "--name", r["name"]]
-                proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+                proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
                 active.append((proc, r, cfg, need, log, time.time()))
                 for m, n in need.items():
                     used[m] = used.get(m, 0) + n

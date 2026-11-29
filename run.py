@@ -7,6 +7,7 @@
 """
 import argparse
 import sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles/logs default to cp1252
 from pathlib import Path
 
 import yaml
