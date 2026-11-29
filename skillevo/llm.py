@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import re
 import sqlite3
 import threading
@@ -149,7 +150,7 @@ class OpenRouterLLM(OllamaLLM):
                 payload["reasoning_effort"] = self.reasoning_effort
         headers = {"Authorization": f"Bearer {self.api_key}",
                    "X-Title": "SkillEvo CSE572"}
-        for attempt in range(5):
+        for attempt in range(10):  # ~8 min of patience: DeepInfra answers 429 "Model busy" under load
             try:
                 r = requests.post(f"{self.host}/chat/completions", json=payload,
                                   headers=headers, timeout=self.timeout)
@@ -167,9 +168,9 @@ class OpenRouterLLM(OllamaLLM):
             except ModelMismatch:
                 raise
             except (requests.RequestException, KeyError, IndexError) as e:
-                if attempt == 4:
+                if attempt == 9:
                     raise RuntimeError(f"{self.provider} call to {self.model} failed: {e}") from e
-                time.sleep(2 ** (attempt + 1))
+                time.sleep(min(90, 2 ** (attempt + 1)) * (0.75 + 0.5 * random.random()))
         text = strip_think(text)
         self.calls += 1
         if self.cache is not None and text:
