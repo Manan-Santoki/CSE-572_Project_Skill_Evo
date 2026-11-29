@@ -21,7 +21,10 @@ import requests
 class LLMCache:
     def __init__(self, path: str | Path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
+        # timeout + WAL: many runs (processes) can share one cache file without "database is locked"
+        self._conn = sqlite3.connect(str(path), check_same_thread=False, timeout=120)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT)")
         self._lock = threading.Lock()
 

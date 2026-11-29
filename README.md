@@ -72,3 +72,17 @@ re-run with the same name/seed fast-forwards through everything already computed
 verdict, audit and kept flag · `skill_versions.jsonl` every version with parents and diff ·
 `skill_stats.jsonl` per-skill lift/LOO/health per round · `trajectories.jsonl` every episode ·
 `evolver.jsonl` raw evolver outputs · `library/round_XX.json` library snapshots.
+
+## Retest plan on hosted APIs (DeepInfra)
+
+```bash
+export DEEPINFRA_API_KEY=...
+python scripts/run_plan.py --preflight       # one test call per model
+python scripts/run_plan.py --phase 0,1       # baselines + 2-round pilot; check cost on the DeepInfra dashboard
+python scripts/run_plan.py --phase 2,3,4     # everything else (stop/restart any time)
+```
+
+100 runs: 6 solvers x {noskill, noskill + 3 examples, append_only, unguarded, gate_only, guarded} x 3 seeds,
+gpt-oss-120b as the fixed evolver, plus GLM-4.7-Flash and self-evolution on Qwen2.5-7B. Settings in
+`configs/plan/base.yaml`, models and run list in `scripts/run_plan.py`. Any model can be given as
+`deepinfra:<id>` or `openrouter:<id>`.

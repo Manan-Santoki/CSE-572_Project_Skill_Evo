@@ -70,6 +70,9 @@ class Experiment:
         self.evolver_llm = evolver_llm or make_llm(cfg["llm"]["evolver"], host, cache, num_ctx=cfg["llm"].get("evolver_ctx", 16384), max_tokens=cfg["llm"].get("evolver_max_tokens", 2048), reasoning_effort=effort)
         sc = cfg["solver"]
         self.solver = Solver(self.solver_llm, sc.get("top_k", 3), sc.get("min_score", 0.5), sc.get("repair", True), sc.get("sql_timeout", 30))
+        if sc.get("fewshot_k"):
+            pool = [self.tasks[t] for ds in splits for t in splits[ds].get("train", []) if t in self.tasks]
+            self.solver.set_examples(pool, sc["fewshot_k"])
         ec = cfg["evolver"]
         allowed = ("create",) if arm == "append_only" else ("create", "update", "merge", "discard")
         self.evolver = Evolver(self.evolver_llm, ec.get("max_ops", 4), ec.get("n_fail", 10), ec.get("n_success", 3),
@@ -92,7 +95,8 @@ class Experiment:
         ds, name = spec["split"].split(":")
         ids = list(splits[ds][name])
         if spec.get("max") and len(ids) > spec["max"]:
-            ids = sorted(random.Random(self.seed).sample(ids, spec["max"]))
+            # sample with a fixed seed so every run/seed is scored on the same questions (paired tests)
+            ids = sorted(random.Random(self.cfg["data"].get("sample_seed", 0)).sample(ids, spec["max"]))
         return ids
 
     # ------------------------------------------------------------------ helpers

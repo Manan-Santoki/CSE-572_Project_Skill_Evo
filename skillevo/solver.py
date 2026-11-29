@@ -31,8 +31,12 @@ class Trajectory:
         return asdict(self)
 
 
-def build_prompt(task, skills: list[Skill], schema: str) -> list[dict]:
+def build_prompt(task, skills: list[Skill], schema: str, examples=None) -> list[dict]:
     parts = [f"Database schema:\n{schema}"]
+    if examples:
+        shots = "\n\n".join(f"Question: {e.question}\n" + (f"External knowledge: {e.evidence}\n" if e.evidence else "")
+                             + f"```sql\n{e.gold_sql}\n```" for e in examples)
+        parts.append("Solved examples from other questions (follow their style):\n" + shots)
     if skills:
         guide = "\n\n".join(s.text() for s in skills)
         parts.append("Skills that may help (follow them when relevant):\n" + guide)
@@ -51,6 +55,23 @@ class Solver:
         self.repair = repair
         self.sql_timeout = sql_timeout
         self.schema_rows = schema_rows
+        self.examples, self.fewshot_k = [], 0
+
+    def set_examples(self, pool, k: int = 3):
+        """Few-shot baseline: pick k solved training questions (same dataset) by keyword overlap."""
+        from .retrieval import tokenize
+        self.examples, self.fewshot_k = list(pool), k
+        self._ex_toks = [set(tokenize(f"{e.question} {e.evidence}")) for e in self.examples]
+
+    def select_examples(self, task):
+        if not self.fewshot_k:
+            return []
+        from .retrieval import tokenize
+        q = set(tokenize(f"{task.question} {task.evidence}"))
+        cand = [(len(q & toks), e.id, e) for e, toks in zip(self.examples, self._ex_toks)
+                if e.dataset == task.dataset and e.id != task.id]
+        cand.sort(key=lambda x: (-x[0], x[1]))
+        return [e for _, _, e in cand[: self.fewshot_k]]
 
     def select_skills(self, task, library: SkillLibrary) -> list[Skill]:
         return retrieve(library.active(), task_query(task), self.top_k, self.min_score)
@@ -59,7 +80,7 @@ class Solver:
         if skills is None:
             skills = self.select_skills(task, library) if library is not None else []
         schema = schema_text(task.db_path, self.schema_rows)
-        msgs = build_prompt(task, skills, schema)
+        msgs = build_prompt(task, skills, schema, self.select_examples(task))
         reply = self.llm.chat(msgs)
         sql = extract_sql(reply)
         ok, err, n = is_correct(task.db_path, sql, task.gold_sql, self.sql_timeout)
