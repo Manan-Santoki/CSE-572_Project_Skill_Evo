@@ -25,7 +25,7 @@ class Task:
 
 def load_bird(root: str | Path) -> list[Task]:
     root = Path(root)
-    items = json.loads((root / "mini_dev_sqlite.json").read_text())
+    items = json.loads((root / "mini_dev_sqlite.json").read_text(encoding="utf-8"))
     tasks = []
     for x in items:
         db = root / "dev_databases" / x["db_id"] / f"{x['db_id']}.sqlite"
@@ -46,7 +46,7 @@ def _spider_hardness(sql: str) -> str:
 
 def load_spider(root: str | Path) -> list[Task]:
     root = Path(root)
-    items = json.loads((root / "dev.json").read_text())
+    items = json.loads((root / "dev.json").read_text(encoding="utf-8"))
     tasks = []
     for i, x in enumerate(items):
         db = root / "database" / x["db_id"] / f"{x['db_id']}.sqlite"
@@ -80,14 +80,14 @@ def stratified_split(tasks: list[Task], fractions: dict[str, float], seed: int =
 
 def save_tasks(tasks: list[Task], path: str | Path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         for t in tasks:
             f.write(json.dumps(t.to_dict()) + "\n")
 
 
 def load_tasks(path: str | Path) -> dict[str, Task]:
     tasks = {}
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             t = Task(**json.loads(line))
             tasks[t.id] = t

@@ -13,7 +13,7 @@ LABELS = ("positive", "neutral", "negative", "inert")
 def read_jsonl(path: Path) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame()
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return pd.DataFrame([json.loads(line) for line in f if line.strip()])
 
 
@@ -22,7 +22,7 @@ class Run:
         self.dir = Path(run_dir)
         self.name = self.dir.name
         cfg = self.dir / "config.json"
-        self.config = json.loads(cfg.read_text()) if cfg.exists() else {}
+        self.config = json.loads(cfg.read_text(encoding="utf-8")) if cfg.exists() else {}
         self.arm = self.config.get("arm", "?")
         self.rounds = read_jsonl(self.dir / "rounds.jsonl")
         self.edits = read_jsonl(self.dir / "edits.jsonl")
@@ -46,7 +46,7 @@ class Run:
 
     def library(self, round_: int) -> dict:
         p = self.dir / "library" / f"round_{round_:02d}.json"
-        return json.loads(p.read_text()) if p.exists() else {"skills": []}
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"skills": []}
 
 
 def max_drawdown(series) -> float:

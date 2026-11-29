@@ -29,7 +29,16 @@ from .monitor import Monitor
 from .skills import SkillLibrary, text_diff
 from .solver import Solver
 
-ARMS = ("noskill", "append_only", "unguarded", "gate_only", "guarded")
+ARMS = ("noskill", "append_only", "unguarded", "gate_only", "guarded", "efficient")
+
+
+EFFICIENT_GOAL = (
+    "GOAL THIS RUN: make the agent cheaper without losing accuracy. The agent's prompt normally carries "
+    "3 solved example questions (long). For any question where a skill from the library is retrieved, "
+    "those examples are REMOVED and only the skills are shown. An edit is kept only if accuracy does not "
+    "drop and the prompt gets shorter. So write short skills that capture what the examples taught (key tables, joins, value formats), "
+    "and put the words such questions use (domain terms, table and column names) in the description and tags: "
+    "skills are retrieved by keyword match against the question text.")
 
 
 def dedupe_splits(splits: dict) -> dict:
@@ -54,7 +63,7 @@ class Logger:
 
     def write(self, stream: str, rec: dict):
         rec = {"ts": time.time(), **rec}
-        with open(self.dir / f"{stream}.jsonl", "a") as f:
+        with open(self.dir / f"{stream}.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
 
 
@@ -73,7 +82,7 @@ class Experiment:
         self.tasks = {}
         for path in cfg["data"]["task_files"]:
             self.tasks.update(load_tasks(root / path))
-        splits = dedupe_splits(json.loads((root / cfg["data"]["splits_file"]).read_text()))
+        splits = dedupe_splits(json.loads((root / cfg["data"]["splits_file"]).read_text(encoding="utf-8")))
         self.train_ids = self._split(splits, cfg["data"]["train"])
         self.val_ids = self._split(splits, cfg["data"]["val"])
         self.eval_sets = {name: self._split(splits, spec) for name, spec in cfg["data"]["test"].items()}
@@ -88,10 +97,12 @@ class Experiment:
         if sc.get("fewshot_k"):
             pool = [self.tasks[t] for ds in splits for t in splits[ds].get("train", []) if t in self.tasks]
             self.solver.set_examples(pool, sc["fewshot_k"])
+        self.solver.skills_replace_examples = arm == "efficient"
         ec = cfg["evolver"]
         allowed = ("create",) if arm == "append_only" else ("create", "update", "merge", "discard")
         self.evolver = Evolver(self.evolver_llm, ec.get("max_ops", 4), ec.get("n_fail", 10), ec.get("n_success", 3),
-                               ec.get("show_gold", True), show_stats=(arm == "guarded"), allowed_ops=allowed, seed=self.seed)
+                               ec.get("show_gold", True), show_stats=(arm == "guarded"), allowed_ops=allowed, seed=self.seed,
+                               goal=EFFICIENT_GOAL if arm == "efficient" else "")
         self.monitor = Monitor(self.solver, self.tasks, self.val_ids, {**cfg["monitor"], "workers": cfg.get("workers", 2)}, seed=self.seed)
         # Audit monitor: re-tests each edit on held-out test tasks the gate never sees, so we can
         # measure whether validation verdicts generalise (verdict agreement / precision).
@@ -108,7 +119,8 @@ class Experiment:
         if isinstance(spec, str):
             spec = {"split": spec}
         ds, name = spec["split"].split(":")
-        ids = list(splits[ds][name])
+        # skip questions prepare_data.py dropped (gold SQL failed or timed out, e.g. bird-701)
+        ids = [t for t in splits[ds][name] if t in self.tasks]
         if spec.get("max") and len(ids) > spec["max"]:
             # sample with a fixed seed so every run/seed is scored on the same questions (paired tests)
             ids = sorted(random.Random(self.cfg["data"].get("sample_seed", 0)).sample(ids, spec["max"]))
@@ -151,7 +163,7 @@ class Experiment:
         rounds = self.cfg.get("rounds", 8) if rounds is None else rounds
         if self.arm == "noskill":
             rounds = 0
-        (self.run_dir / "config.json").write_text(json.dumps({"arm": self.arm, **self.cfg}, indent=2, default=str))
+        (self.run_dir / "config.json").write_text(json.dumps({"arm": self.arm, **self.cfg}, indent=2, default=str), encoding="utf-8")
         self.say(f"[{self.arm}] tasks: train={len(self.train_ids)} val={len(self.val_ids)} "
                  + " ".join(f"{k}={len(v)}" for k, v in self.eval_sets.items()))
 
@@ -198,6 +210,8 @@ class Experiment:
                 touched, new_skill = apply_op(cand, op, r)
                 verdict, probe = self.monitor.evaluate_edit(self.library, cand, touched, new_skill.id if new_skill else None)
                 accepted = self.monitor.accepts(op["op"], verdict) if self.arm == "guarded" else True
+                if self.arm == "efficient":
+                    accepted = self.monitor.accepts_efficient(verdict)
                 if self.arm == "gate_only":
                     gate_verdict = self.gate.evaluate_edit(self.library, cand, touched, new_skill.id if new_skill else None)[0]
                     accepted = gate_verdict.net > 0
@@ -246,10 +260,11 @@ class Experiment:
     def _log_round(self, r, evals, drift, stats, edits, rolled_back, best_round, train_acc=None, secs=0.0):
         self.library.save(self.run_dir / "library" / f"round_{r:02d}.json")
         acc = {name: sum(t["correct"] for t in ts) / len(ts) for name, ts in evals.items() if ts}
+        chars = {name: sum(t.get("prompt_chars", 0) for t in ts) / len(ts) for name, ts in evals.items() if ts}
         for sid, st in stats.items():
             self.log.write("skill_stats", {"round": r, **st})
         verdicts = [e["v_label"] for e in edits]
-        rec = {"round": r, "arm": self.arm, "acc": acc, "train_acc": train_acc, "library_size": len(self.library),
+        rec = {"round": r, "arm": self.arm, "acc": acc, "prompt_chars": chars, "train_acc": train_acc, "library_size": len(self.library),
                "library_fp": self.library.fingerprint(), "n_edits": len(edits),
                "n_kept": sum(e["accepted"] for e in edits),
                **{f"n_{lbl}": verdicts.count(lbl) for lbl in ("positive", "neutral", "negative", "inert")},

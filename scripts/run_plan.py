@@ -50,6 +50,7 @@ SOLVERS = ["llama1b", "gemma4e4b", "phi4mm", "qwen7b", "qwen3coder30b", "gptoss1
 MAIN_SOLVER, MAIN_EVOLVER = "qwen7b", "gptoss120b"
 EVOLVING_ARMS = ["append_only", "unguarded", "gate_only", "guarded"]
 SEEDS = [0, 1, 2]
+EFFICIENT_OVER = {"solver": {"fewshot_k": 3}}  # starts from the 3-example prompt; skills replace examples
 WORKERS_OVERRIDE = {"gptoss120b": 12}  # gpt-oss also serves every evolver call: leave it room
 
 
@@ -70,6 +71,8 @@ def build_runs() -> list[dict]:
     for arm in EVOLVING_ARMS:                           # phase 2: core result
         for seed in SEEDS:
             add(2, MAIN_SOLVER, MAIN_EVOLVER, arm, seed)
+    for seed in SEEDS:                                  # phase 2: cost-saving extension (report Sec. 8)
+        add(2, MAIN_SOLVER, MAIN_EVOLVER, "efficient", seed, over=EFFICIENT_OVER)
     for s in SOLVERS:                                   # phase 3: all other solvers
         if s == MAIN_SOLVER:
             continue
@@ -84,7 +87,7 @@ def build_runs() -> list[dict]:
 
 
 def build_lite_runs() -> list[dict]:
-    """~$5 subset (32 runs, configs/plan/lite.yaml). Names start with 'l' so they never
+    """~$5 subset (33 runs, configs/plan/lite.yaml). Names start with 'l' so they never
     collide with full-plan runs; the response cache is shared, so nothing is paid twice."""
     runs = []
 
@@ -102,6 +105,7 @@ def build_lite_runs() -> list[dict]:
     for arm in EVOLVING_ARMS:                           # phase 2: five-arm comparison, 2 seeds (8)
         for seed in (0, 1):
             add(2, MAIN_SOLVER, MAIN_EVOLVER, arm, seed)
+    add(2, MAIN_SOLVER, MAIN_EVOLVER, "efficient", 0, over=EFFICIENT_OVER)  # extension (report Sec. 8) (1)
     for arm in EVOLVING_ARMS:                           # phase 3: smallest solver, all arms (4)
         add(3, "llama1b", MAIN_EVOLVER, arm, 0)
     for s in ("gemma4e4b", "gptoss120b"):               # phase 3: Gemma (report Table 4 TBD) and
@@ -172,7 +176,7 @@ def preflight(models: list[str]) -> bool:
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (32 runs, ~$4-5)")
+    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (33 runs, ~$4-5)")
     ap.add_argument("--phase", default="0,1,2,3,4", help="comma list, run in this order")
     ap.add_argument("--only", help="only runs whose name contains this text")
     ap.add_argument("--dry-run", action="store_true")

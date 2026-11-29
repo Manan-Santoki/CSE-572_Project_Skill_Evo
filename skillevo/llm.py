@@ -23,7 +23,14 @@ class LLMCache:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         # timeout + WAL: many runs (processes) can share one cache file without "database is locked"
         self._conn = sqlite3.connect(str(path), check_same_thread=False, timeout=120)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        for attempt in range(10):  # two runs creating the same new file can race on this pragma
+            try:
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                break
+            except sqlite3.OperationalError:
+                if attempt == 9:
+                    raise
+                time.sleep(1 + attempt)
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT)")
         self._lock = threading.Lock()

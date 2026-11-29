@@ -60,6 +60,8 @@ class Verdict:
     p_value: float
     acc_old: float
     acc_new: float
+    chars_old: float = 0.0   # mean solver prompt characters per probe question, old library
+    chars_new: float = 0.0   # same, new library (efficient arm keeps edits that lower this)
 
     def to_dict(self):
         return asdict(self)
@@ -134,15 +136,24 @@ class Monitor:
     def evaluate_edit(self, old_lib, new_lib, touched_old, new_skill_id):
         rel, rnd = self.probe_set(old_lib, new_lib, touched_old, new_skill_id)
         probe = rel + rnd
-        both = self._pmap(lambda job: self.solver.solve(self.tasks[job[0]], job[1]).correct,
+        both = self._pmap(lambda job: self.solver.solve(self.tasks[job[0]], job[1]),
                           [(t, old_lib) for t in probe] + [(t, new_lib) for t in probe])
         old, new = both[:len(probe)], both[len(probe):]
-        verdict = classify(mcnemar(old, new), len(rel), self.min_net, self.alpha)
+        verdict = classify(mcnemar([t.correct for t in old], [t.correct for t in new]), len(rel), self.min_net, self.alpha)
+        if probe:
+            verdict.chars_old = sum(t.prompt_chars for t in old) / len(probe)
+            verdict.chars_new = sum(t.prompt_chars for t in new) / len(probe)
         return verdict, probe
 
     @staticmethod
     def accepts(op_kind: str, verdict: Verdict) -> bool:
         return verdict.label in ACCEPT[op_kind]
+
+    @staticmethod
+    def accepts_efficient(verdict: Verdict) -> bool:
+        """Efficient arm (progress report Sec. 8): keep an edit only if probe accuracy does not
+        drop (net >= 0) and the solver prompt gets shorter on the same probe questions."""
+        return verdict.net >= 0 and verdict.chars_new < verdict.chars_old
 
     # ---- skill level -----------------------------------------------------
     def skill_stats(self, library, trajs: list[dict], loo: bool = True) -> dict[str, dict]:

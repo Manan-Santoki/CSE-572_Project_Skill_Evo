@@ -26,6 +26,7 @@ class Trajectory:
     first_sql: str | None = None
     first_error: str | None = None
     extra: dict = field(default_factory=dict)
+    prompt_chars: int = 0        # characters sent to the solver (all turns); ~4 chars per token
 
     def to_dict(self):
         return asdict(self)
@@ -56,6 +57,9 @@ class Solver:
         self.sql_timeout = sql_timeout
         self.schema_rows = schema_rows
         self.examples, self.fewshot_k = [], 0
+        # efficient arm: when any skill is retrieved for a question, the skills replace the
+        # solved examples in the prompt, so a good short skill makes the prompt cheaper
+        self.skills_replace_examples = False
 
     def set_examples(self, pool, k: int = 3):
         """Few-shot baseline: pick k solved training questions (same dataset) by keyword overlap."""
@@ -80,16 +84,19 @@ class Solver:
         if skills is None:
             skills = self.select_skills(task, library) if library is not None else []
         schema = schema_text(task.db_path, self.schema_rows)
-        msgs = build_prompt(task, skills, schema, self.select_examples(task))
+        examples = [] if (self.skills_replace_examples and skills) else self.select_examples(task)
+        msgs = build_prompt(task, skills, schema, examples)
+        chars = sum(len(m["content"]) for m in msgs)
         reply = self.llm.chat(msgs)
         sql = extract_sql(reply)
         ok, err, n = is_correct(task.db_path, sql, task.gold_sql, self.sql_timeout)
-        traj = Trajectory(task.id, [s.key for s in skills], sql, ok, err, n)
+        traj = Trajectory(task.id, [s.key for s in skills], sql, ok, err, n, prompt_chars=chars)
         if self.repair and err:
             # Execution feedback only (no gold), as a deployed agent would see.
             msgs = msgs + [{"role": "assistant", "content": reply},
                            {"role": "user", "content": f"That query failed with: {err}\nFix it. Return only the corrected ```sql block."}]
+            chars += sum(len(m["content"]) for m in msgs)
             sql2 = extract_sql(self.llm.chat(msgs))
             ok2, err2, n2 = is_correct(task.db_path, sql2, task.gold_sql, self.sql_timeout)
-            traj = Trajectory(task.id, traj.skills, sql2, ok2, err2, n2, True, sql, err)
+            traj = Trajectory(task.id, traj.skills, sql2, ok2, err2, n2, True, sql, err, prompt_chars=chars)
         return traj

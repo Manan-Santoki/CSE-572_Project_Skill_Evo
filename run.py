@@ -26,7 +26,7 @@ def main():
     cfg["root"] = str(Path(__file__).resolve().parent)
     if a.seed is not None:
         cfg["seed"] = a.seed
-    arms = ARMS if a.arm == "all" else [a.arm]
+    arms = [x for x in ARMS if x != "efficient"] if a.arm == "all" else [a.arm]  # efficient needs fewshot_k
     for arm in arms:
         name = a.name if a.name and len(arms) == 1 else (f"{a.name}-{arm}" if a.name else None)
         Experiment(cfg, arm, name, log=lambda m: print(m, flush=True)).run(a.rounds)

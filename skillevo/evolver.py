@@ -45,7 +45,7 @@ def _fmt_traj(task, traj, show_gold: bool) -> str:
 class Evolver:
     def __init__(self, llm, max_ops: int = 4, n_fail: int = 10, n_success: int = 3,
                  show_gold: bool = True, show_stats: bool = False,
-                 allowed_ops=("create", "update", "merge", "discard"), seed: int = 0):
+                 allowed_ops=("create", "update", "merge", "discard"), seed: int = 0, goal: str = ""):
         self.llm = llm
         self.max_ops = max_ops
         self.n_fail = n_fail
@@ -53,6 +53,7 @@ class Evolver:
         self.show_gold = show_gold
         self.show_stats = show_stats
         self.allowed_ops = set(allowed_ops)
+        self.goal = goal   # extra objective shown to the evolver (efficient arm)
         self.rng = random.Random(seed)
 
     def build_messages(self, library, trajs, tasks, skill_stats=None):
@@ -73,6 +74,8 @@ class Evolver:
         ]
         if wins and self.n_success:
             body.append("SUCCESSFUL EPISODES:\n" + "\n\n".join(_fmt_traj(tasks[t["task_id"]], t, False) for t in wins[: self.n_success]))
+        if self.goal:
+            body.insert(0, self.goal)
         allowed = ", ".join(sorted(self.allowed_ops))
         body.append(f"Allowed operations this round: {allowed}. Propose at most {self.max_ops}. JSON array only.")
         return [{"role": "system", "content": SYSTEM.replace("MAX_OPS", str(self.max_ops))},
