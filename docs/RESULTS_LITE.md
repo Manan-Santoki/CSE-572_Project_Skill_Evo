@@ -25,11 +25,21 @@ All solvers run on DeepInfra (hosted, 8/16-bit), temperature 0, fixed pipeline (
 | gemma3_4b | gptoss120b | unguarded | 29.2 | 71.0 | 36.1 | 17 | 17 | 2.0 | 7.0 | 5.0 | 5.2 | 0.2 | 0 | 11.0 | 1894.7 | 1 | – | -6.5 | -11.0 |
 | gptoss120b | gptoss120b | guarded | 46.1 | 73.0 | 48.5 | 20 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0 | 0.0 | 1284.8 | 1 | – | 0.0 | -12.3 |
 | gptoss120b | gptoss120b | unguarded | 50.6 | 71.5 | 54.6 | 14 | 14 | 0.0 | 4.0 | 6.0 | 1.0 | 0.1 | 0 | 10.0 | 1416.7 | 1 | – | 4.5 | -7.8 |
+| llama8b | glm47flash | guarded | 32.5 | 66.5 | 39.2 | 12 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0 | 0.0 | 1621.5 | 1 | – | 0.0 | -10.4 |
+| llama8b | glm47flash | unguarded | 32.5 | 67.5 | 37.1 | 11 | 11 | 3.0 | 4.0 | 4.0 | 5.2 | 0.2 | 0 | 6.0 | 1746.9 | 1 | – | 0.0 | -10.4 |
 | llama8b | gptoss120b | append_only | 33.8 | 66.0 | 37.1 | 39 | 39 | 6.0 | 16.0 | 12.0 | 10.3 | 0.3 | 0 | 19.5 | 2128.1 | 2 | 1.8 | 1.3 | -9.1 |
 | llama8b | gptoss120b | efficient | 42.2 | 66.5 | 47.4 | 19 | 1 | 0.0 | 1.0 | 0.0 | 0.0 | 0.0 | 0 | 1.0 | 1992.6 | 1 | – | 9.7 | -0.6 |
 | llama8b | gptoss120b | gate_only | 32.5 | 66.8 | 43.8 | 34 | 7 | 0.0 | 3.0 | 2.0 | 0.0 | 0.1 | 0 | 3.5 | 1702.4 | 2 | 0.0 | 0.0 | -10.4 |
 | llama8b | gptoss120b | guarded | 32.5 | 66.5 | 39.2 | 39 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0 | 0.0 | 1621.5 | 2 | 0.0 | 0.0 | -10.4 |
 | llama8b | gptoss120b | unguarded | 35.1 | 68.2 | 37.6 | 34 | 34 | 4.0 | 13.0 | 15.0 | 5.2 | 0.3 | 0 | 11.0 | 1993.1 | 2 | 4.6 | 2.6 | -7.8 |
+| llama8b | gptoss20b | guarded | 31.8 | 66.5 | 41.2 | 20 | 1 | 0.0 | 1.0 | 0.0 | 0.0 | 0.0 | 0 | 1.0 | 1631.3 | 1 | – | -0.6 | -11.0 |
+| llama8b | gptoss20b | unguarded | 31.8 | 69.0 | 34.0 | 17 | 17 | 2.0 | 5.0 | 7.0 | 5.2 | 0.3 | 0 | 10.0 | 1907.9 | 1 | – | -0.6 | -11.0 |
+| llama8b | llama8b | guarded | 32.5 | 66.5 | 39.2 | 11 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0 | 0.0 | 1621.5 | 1 | – | 0.0 | -10.4 |
+| llama8b | llama8b | unguarded | 31.8 | 66.5 | 38.1 | 11 | 11 | 0.0 | 2.0 | 3.0 | 3.1 | 0.1 | 0 | 2.0 | 1648.8 | 1 | – | -0.6 | -11.0 |
+| llama8b | sonnet55 | append_only | 30.5 | 63.8 | 34.5 | 40 | 40 | 9.0 | 17.0 | 13.0 | 7.2 | 0.4 | 0 | 20.0 | 2520.6 | 2 | 0.9 | -1.9 | -12.3 |
+| llama8b | sonnet55 | gate_only | 31.2 | 66.5 | 46.9 | 40 | 10 | 0.0 | 6.0 | 4.0 | 0.0 | 0.1 | 0 | 3.5 | 1984.3 | 2 | 0.9 | -1.3 | -11.7 |
+| llama8b | sonnet55 | guarded | 32.5 | 66.2 | 40.7 | 39 | 2 | 0.0 | 1.0 | 1.0 | 0.0 | 0.0 | 0 | 0.5 | 1647.2 | 2 | 0.0 | 0.0 | -10.4 |
+| llama8b | sonnet55 | unguarded | 32.1 | 67.0 | 36.6 | 40 | 40 | 8.0 | 17.0 | 19.0 | 9.3 | 0.3 | 0 | 6.0 | 2515.0 | 2 | 1.4 | -0.3 | -10.7 |
 | phi4 | gptoss120b | guarded | 49.4 | 70.0 | 52.6 | 20 | 1 | 0.0 | 1.0 | 0.0 | 1.0 | 0.0 | 0 | 1.0 | 1353.7 | 1 | – | -0.6 | -7.1 |
 | phi4 | gptoss120b | unguarded | 50.6 | 67.5 | 53.6 | 18 | 18 | 0.0 | 7.0 | 7.0 | 0.0 | 0.1 | 0 | 8.0 | 1462.4 | 1 | – | 0.6 | -5.8 |
 
@@ -47,6 +57,9 @@ All solvers run on DeepInfra (hosted, 8/16-bit), temperature 0, fixed pipeline (
 | gptoss120b | gptoss120b | guarded vs noskill | 1 | 0 | 0 | 0 | 1.000 |
 | gptoss120b | gptoss120b | guarded vs unguarded | 1 | 6 | 13 | -7 | 0.167 |
 | gptoss120b | gptoss120b | unguarded vs noskill | 1 | 13 | 6 | 7 | 0.167 |
+| llama8b | glm47flash | guarded vs noskill | 1 | 0 | 0 | 0 | 1.000 |
+| llama8b | glm47flash | guarded vs unguarded | 1 | 9 | 9 | 0 | 1.000 |
+| llama8b | glm47flash | unguarded vs noskill | 1 | 9 | 9 | 0 | 1.000 |
 | llama8b | gptoss120b | append_only vs noskill | 2 | 32 | 28 | 4 | 0.699 |
 | llama8b | gptoss120b | append_only vs unguarded | 2 | 25 | 29 | -4 | 0.683 |
 | llama8b | gptoss120b | efficient vs fewshot3 | 1 | 2 | 3 | -1 | 1.000 |
@@ -56,6 +69,19 @@ All solvers run on DeepInfra (hosted, 8/16-bit), temperature 0, fixed pipeline (
 | llama8b | gptoss120b | guarded vs noskill | 2 | 0 | 0 | 0 | 1.000 |
 | llama8b | gptoss120b | guarded vs unguarded | 2 | 20 | 28 | -8 | 0.312 |
 | llama8b | gptoss120b | unguarded vs noskill | 2 | 28 | 20 | 8 | 0.312 |
+| llama8b | gptoss20b | guarded vs noskill | 1 | 1 | 2 | -1 | 1.000 |
+| llama8b | gptoss20b | guarded vs unguarded | 1 | 8 | 8 | 0 | 1.000 |
+| llama8b | gptoss20b | unguarded vs noskill | 1 | 8 | 9 | -1 | 1.000 |
+| llama8b | llama8b | guarded vs noskill | 1 | 0 | 0 | 0 | 1.000 |
+| llama8b | llama8b | guarded vs unguarded | 1 | 2 | 1 | 1 | 1.000 |
+| llama8b | llama8b | unguarded vs noskill | 1 | 1 | 2 | -1 | 1.000 |
+| llama8b | sonnet55 | append_only vs noskill | 2 | 34 | 40 | -6 | 0.561 |
+| llama8b | sonnet55 | append_only vs unguarded | 2 | 30 | 35 | -5 | 0.620 |
+| llama8b | sonnet55 | gate_only vs noskill | 2 | 20 | 24 | -4 | 0.652 |
+| llama8b | sonnet55 | gate_only vs unguarded | 2 | 24 | 27 | -3 | 0.780 |
+| llama8b | sonnet55 | guarded vs noskill | 2 | 2 | 2 | 0 | 1.000 |
+| llama8b | sonnet55 | guarded vs unguarded | 2 | 22 | 21 | 1 | 1.000 |
+| llama8b | sonnet55 | unguarded vs noskill | 2 | 22 | 23 | -1 | 1.000 |
 | phi4 | gptoss120b | guarded vs noskill | 1 | 0 | 1 | -1 | 1.000 |
 | phi4 | gptoss120b | guarded vs unguarded | 1 | 11 | 13 | -2 | 0.839 |
 | phi4 | gptoss120b | unguarded vs noskill | 1 | 12 | 11 | 1 | 1.000 |
@@ -64,22 +90,26 @@ All solvers run on DeepInfra (hosted, 8/16-bit), temperature 0, fixed pipeline (
 
 | group | n_audited | label_agreement | sign_agreement | kappa | precision_positive | precision_negative |
 |---|---|---|---|---|---|---|
-| all edits | 304 | 0.576 | 0.438 | 0.163 | 0.520 | 0.672 |
-| arm=append_only | 58 | 0.603 | 0.448 | 0.183 | 0.556 | 0.556 |
+| all edits | 520 | 0.544 | 0.425 | 0.110 | 0.479 | 0.568 |
+| arm=append_only | 98 | 0.520 | 0.408 | 0.099 | 0.500 | 0.444 |
 | arm=efficient | 19 | 0.632 | 0.842 | 0.083 | – | 0.882 |
-| arm=gate_only | 52 | 0.481 | 0.404 | 0.112 | 0.333 | 0.619 |
-| arm=guarded | 92 | 0.641 | 0.467 | 0.121 | 0.333 | 0.545 |
-| arm=unguarded | 83 | 0.530 | 0.325 | -0.045 | 0.600 | 0.667 |
+| arm=gate_only | 92 | 0.489 | 0.457 | 0.102 | 0.286 | 0.562 |
+| arm=guarded | 157 | 0.611 | 0.446 | 0.096 | 0.400 | 0.480 |
+| arm=unguarded | 154 | 0.513 | 0.344 | -0.017 | 0.550 | 0.526 |
 | gemma3_4b / evolver gptoss120b | 70 | 0.500 | 0.343 | 0.049 | 0.400 | 0.533 |
 | gptoss120b / evolver gptoss120b | 34 | 0.706 | 0.441 | -0.046 | 1.000 | – |
+| llama8b / evolver glm47flash | 18 | 0.556 | 0.389 | 0.127 | 0.500 | 0.600 |
 | llama8b / evolver gptoss120b | 163 | 0.595 | 0.509 | 0.259 | 0.600 | 0.745 |
+| llama8b / evolver gptoss20b | 35 | 0.486 | 0.286 | -0.162 | 0.000 | 0.429 |
+| llama8b / evolver llama8b | 5 | 1.000 | 0.400 | 1.000 | 1.000 | – |
+| llama8b / evolver sonnet55 | 158 | 0.481 | 0.437 | 0.038 | 0.421 | 0.400 |
 | phi4 / evolver gptoss120b | 37 | 0.514 | 0.297 | -0.189 | 0.250 | 0.000 |
 
 Verdict (rows) vs audit label (columns):
 
 | verdict \ audit | inert | negative | neutral | positive |
 |---|---|---|---|---|
-| inert | 0 | 0 | 3 | 0 |
-| negative | 0 | 31 | 26 | 7 |
-| neutral | 1 | 43 | 140 | 32 |
-| positive | 0 | 3 | 18 | 4 |
+| inert | 14 | 0 | 9 | 0 |
+| negative | 0 | 44 | 53 | 14 |
+| neutral | 6 | 74 | 232 | 55 |
+| positive | 0 | 10 | 31 | 7 |
