@@ -5,7 +5,7 @@ Needs ANTHROPIC_API_KEY. Notes for this experiment:
 - Claude Sonnet 5.5 rejects non-default temperature, so there is no temperature 0; the response
   cache is what makes reruns replay the same skills.
 - Thinking is adaptive (always available on Sonnet 5.5) and its tokens count toward max_tokens,
-  so max_tokens is raised to at least 16k.
+  so max_tokens is at least 64k; requests stream (the SDK needs streaming for limits this large).
 - Refusals: server-side fallbacks are on, but if another model answered, the call raises
   ModelMismatch, because a run must never record skills written by a model it doesn't name.
 """
@@ -19,10 +19,13 @@ import anthropic
 from .llm import LLMCache, ModelMismatch, OllamaLLM
 
 
+MIN_MAX_TOKENS = 64000
+
+
 class AnthropicLLM(OllamaLLM):
-    def __init__(self, model: str, cache: LLMCache | None = None, max_tokens: int = 16000,
+    def __init__(self, model: str, cache: LLMCache | None = None, max_tokens: int = 64000,
                  effort: str | None = "high", timeout: int = 600):
-        super().__init__(model, "https://api.anthropic.com", cache, 0, max(max_tokens, 16000), timeout)
+        super().__init__(model, "https://api.anthropic.com", cache, 0, max(max_tokens, MIN_MAX_TOKENS), timeout)
         self.effort = effort
         self.client = anthropic.Anthropic(timeout=timeout, max_retries=8)  # retries 429/5xx itself
 
@@ -41,7 +44,7 @@ class AnthropicLLM(OllamaLLM):
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         convo = [m for m in messages if m["role"] != "system"]
         kw = {"output_config": {"effort": self.effort}} if self.effort else {}
-        response = self.client.beta.messages.create(
+        with self.client.beta.messages.stream(
             model=self.model,
             max_tokens=self.max_tokens,
             system=system or anthropic.NOT_GIVEN,
@@ -50,7 +53,10 @@ class AnthropicLLM(OllamaLLM):
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             **kw,
-        )
+        ) as stream:
+            response = stream.get_final_message()
+        if response.stop_reason == "max_tokens":
+            raise RuntimeError(f"{self.model} hit max_tokens={self.max_tokens}; raise MIN_MAX_TOKENS")
         if any(getattr(e, "type", None) == "fallback_message" for e in (response.usage.iterations or [])):
             raise ModelMismatch(f"asked for {self.model}, a fallback model answered ({response.model})")
         if response.stop_reason == "refusal":
