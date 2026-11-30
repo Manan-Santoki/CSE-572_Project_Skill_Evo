@@ -185,6 +185,9 @@ def make_llm(spec: str, host: str, cache: LLMCache | None, **kw) -> OllamaLLM:
     """'openrouter:openai/gpt-oss-120b' or 'deepinfra:Qwen/Qwen2.5-7B-Instruct' -> API client;
     anything else -> local Ollama."""
     prefix, _, rest = spec.partition(":")
+    if prefix == "anthropic" and rest:  # Claude via the Anthropic SDK (skillevo/anthropic_llm.py)
+        from .anthropic_llm import AnthropicLLM
+        return AnthropicLLM(rest, cache=cache, max_tokens=kw.get("max_tokens", 16000))
     if prefix in PROVIDERS and rest:
         kw.pop("num_ctx", None)
         return OpenRouterLLM(rest, PROVIDERS[prefix][0], cache=cache, provider=prefix, **kw)

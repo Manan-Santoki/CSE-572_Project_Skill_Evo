@@ -47,6 +47,7 @@ MODELS = {  # short name -> model spec
     "gptoss120b": P + "openai/gpt-oss-120b",                         # strong solver + main evolver
     "gptoss20b": P + "openai/gpt-oss-20b",                           # weaker evolver, same family
     "glm47flash": "openrouter:z-ai/glm-4.7-flash",                   # repo's original evolver (OpenRouter)
+    "sonnet55": "anthropic:claude-sonnet-5-5",                       # frontier evolver (Anthropic API)
 }
 SOLVERS = ["llama8b", "gemma3_4b", "phi4", "gptoss120b"]
 MAIN_SOLVER, MAIN_EVOLVER = "llama8b", "gptoss120b"
@@ -93,7 +94,7 @@ def build_runs() -> list[dict]:
 
 
 def build_lite_runs() -> list[dict]:
-    """~$5 subset (35 runs, configs/plan/lite.yaml). Names start with 'l' so they never
+    """~$5 subset (39 runs, configs/plan/lite.yaml). Names start with 'l' so they never
     collide with full-plan runs; the response cache is shared, so nothing is paid twice."""
     runs = []
 
@@ -120,6 +121,9 @@ def build_lite_runs() -> list[dict]:
     for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test, 1 seed (6)
         for arm in ("unguarded", "guarded"):
             add(4, MAIN_SOLVER, ev, arm, 0, over=EVOLVER_OVER.get(ev))
+    for arm in ("unguarded", "guarded"):                # phase 4: frontier evolver, 2 seeds (4)
+        for seed in (0, 1):
+            add(4, MAIN_SOLVER, "sonnet55", arm, seed)
     return runs
 
 
@@ -182,7 +186,7 @@ def preflight(models: list[str]) -> bool:
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (35 runs, ~$3-4)")
+    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (39 runs)")
     ap.add_argument("--phase", default="0,1,2,3,4", help="comma list, run in this order")
     ap.add_argument("--only", help="only runs whose name contains this text")
     ap.add_argument("--dry-run", action="store_true")
@@ -208,8 +212,11 @@ def main():
         for r in runs:
             print(f"  phase {r['phase']}  {r['name']:<50} arm={r['arm']:<11} seed={r['seed']}")
         return 0
-    if not os.environ.get("DEEPINFRA_API_KEY") and any(m.startswith("deepinfra:") for m in models):
-        sys.exit("Set DEEPINFRA_API_KEY first")
+    for prefix, env in (("deepinfra:", "DEEPINFRA_API_KEY"), ("openrouter:", "OPENROUTER_API_KEY"),
+                        ("anthropic:", "ANTHROPIC_API_KEY")):
+        if any(m.startswith(prefix) for m in models) and not os.environ.get(env, "").strip()                 or os.environ.get(env, "").startswith("paste_your"):
+            if any(m.startswith(prefix) for m in models):
+                sys.exit(f"Set {env} in .env first")
     if a.preflight or not a.skip_preflight:
         print("preflight:")
         if not preflight(models):
