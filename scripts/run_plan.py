@@ -94,7 +94,7 @@ def build_runs() -> list[dict]:
 
 
 def build_lite_runs() -> list[dict]:
-    """~$5 subset (39 runs, configs/plan/lite.yaml). Names start with 'l' so they never
+    """~$5 subset (43 runs, configs/plan/lite.yaml). Names start with 'l' so they never
     collide with full-plan runs; the response cache is shared, so nothing is paid twice."""
     runs = []
 
@@ -121,7 +121,7 @@ def build_lite_runs() -> list[dict]:
     for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test, 1 seed (6)
         for arm in ("unguarded", "guarded"):
             add(4, MAIN_SOLVER, ev, arm, 0, over=EVOLVER_OVER.get(ev))
-    for arm in ("unguarded", "guarded"):                # phase 4: frontier evolver, 2 seeds (4)
+    for arm in EVOLVING_ARMS:                           # phase 4: frontier evolver, all arms, 2 seeds (8)
         for seed in (0, 1):
             add(4, MAIN_SOLVER, "sonnet55", arm, seed)
     return runs
@@ -186,7 +186,7 @@ def preflight(models: list[str]) -> bool:
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (39 runs)")
+    ap.add_argument("--plan", choices=PLANS, default="full", help="full (100 runs, ~$35-40) or lite (43 runs)")
     ap.add_argument("--phase", default="0,1,2,3,4", help="comma list, run in this order")
     ap.add_argument("--only", help="only runs whose name contains this text")
     ap.add_argument("--dry-run", action="store_true")
