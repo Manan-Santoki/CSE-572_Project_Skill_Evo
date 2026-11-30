@@ -121,7 +121,12 @@ def main():
             meta = parse(p.name)
             if meta["seed"] is None:      # pilot: replayed inside phase 2, not reported separately
                 continue
-            runs[p.name] = (Run(p), meta)
+            run = Run(p)
+            want = 0 if run.arm == "noskill" else run.config.get("rounds", 0)
+            if run.rounds.empty or int(run.rounds["round"].max()) < want:
+                print(f"  skip unfinished {p.name}")
+                continue
+            runs[p.name] = (run, meta)
     if not runs:
         sys.exit("no finished runs found")
     rows = pd.DataFrame([run_row(r, m) for r, m in runs.values()])
@@ -154,12 +159,14 @@ def main():
     tests = []
     by = {(m["solver"], m["evolver"], m["arm"], m["seed"]): r for r, m in runs.values()}
     nos_out = {m["solver"]: final_outcomes(r, "bird_test") for r, m in runs.values() if m["arm"] == "noskill"}
+    fs_out = {m["solver"]: final_outcomes(r, "bird_test") for r, m in runs.values() if m["arm"] == "fewshot3"}
     for (s, ev, arm, seed), r in by.items():
         if arm in ("noskill", "fewshot3"):
             continue
         cur = final_outcomes(r, "bird_test")
-        if s in nos_out:
-            tests.append({"solver": s, "evolver": ev, "comparison": f"{arm} vs noskill", "seed": seed, **mcnemar(nos_out[s], cur)})
+        ref, ref_name = (fs_out, "fewshot3") if arm == "efficient" else (nos_out, "noskill")  # efficient starts from 3 examples
+        if s in ref:
+            tests.append({"solver": s, "evolver": ev, "comparison": f"{arm} vs {ref_name}", "seed": seed, **mcnemar(ref[s], cur)})
         if arm != "unguarded" and (s, ev, "unguarded", seed) in by:
             tests.append({"solver": s, "evolver": ev, "comparison": f"{arm} vs unguarded", "seed": seed,
                           **mcnemar(final_outcomes(by[(s, ev, "unguarded", seed)], "bird_test"), cur)})

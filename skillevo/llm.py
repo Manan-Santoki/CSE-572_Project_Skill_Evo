@@ -96,6 +96,9 @@ class OllamaLLM:
         return text
 
 
+REASONING_MODELS = ("gpt-oss", "glm-4.7")  # accept a reasoning-effort setting
+
+
 class ModelMismatch(RuntimeError):
     """The provider answered with a different model than the one requested."""
 
@@ -127,7 +130,7 @@ class OpenRouterLLM(OllamaLLM):
         if not self.api_key:
             raise RuntimeError(f"Set {env} to use a {provider}: model")
         # only reasoning models accept the effort setting
-        self.reasoning_effort = reasoning_effort if "gpt-oss" in model else None
+        self.reasoning_effort = reasoning_effort if any(r in model.lower() for r in REASONING_MODELS) else None
 
     def _key(self, messages: list[dict]) -> str:
         blob = json.dumps({"m": self.provider + ":" + self.model, "msgs": messages,

@@ -54,6 +54,9 @@ ALT_EVOLVERS = ("gptoss20b", "glm47flash")   # evolver test, plus the solver evo
 EVOLVING_ARMS = ["append_only", "unguarded", "gate_only", "guarded"]
 SEEDS = [0, 1, 2]
 EFFICIENT_OVER = {"solver": {"fewshot_k": 3}}  # starts from the 3-example prompt; skills replace examples
+# GLM-4.7-Flash thinks before answering; with 4,096 output tokens 7 of 10 evolver replies came back
+# empty (all budget spent on thinking). Give it room; reasoning effort "low" is also sent (llm.py).
+EVOLVER_OVER = {"glm47flash": {"llm": {"evolver_max_tokens": 16384}}}
 WORKERS_OVERRIDE = {"gptoss120b": 12}  # gpt-oss also serves every evolver call: leave it room
 
 
@@ -85,7 +88,7 @@ def build_runs() -> list[dict]:
     for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test
         for arm in ("unguarded", "guarded"):
             for seed in SEEDS:
-                add(4, MAIN_SOLVER, ev, arm, seed)
+                add(4, MAIN_SOLVER, ev, arm, seed, over=EVOLVER_OVER.get(ev))
     return runs
 
 
@@ -116,7 +119,7 @@ def build_lite_runs() -> list[dict]:
             add(3, s, MAIN_EVOLVER, arm, 0)
     for ev in (*ALT_EVOLVERS, MAIN_SOLVER):             # phase 4: evolver test, 1 seed (6)
         for arm in ("unguarded", "guarded"):
-            add(4, MAIN_SOLVER, ev, arm, 0)
+            add(4, MAIN_SOLVER, ev, arm, 0, over=EVOLVER_OVER.get(ev))
     return runs
 
 
